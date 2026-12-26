@@ -1,3 +1,103 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080a14"><title>NEXORA LIFE — Robot Face</title><link rel="stylesheet" href="style.css"></head><body><main class="shell"><div class="topbar"><a class="back" href="index.html">← NEXORA LIFE</a><span class="status">INSIDE DISPLAY</span></div><p class="eyebrow">NEXORA LIFE / FACE SYSTEM</p><h1>Hello, I'm NEXORA.</h1><p class="muted">My expressions change with what I'm doing.</p><section id="stage" class="face-stage happy" aria-label="Animated robot face"><div><div class="robot-face"><div class="eye"></div><div class="eye"></div></div><div class="mouth"></div></div></section><div class="topbar"><strong id="stateName">HAPPY</strong><span class="status" id="stateHint">Ready to help</span></div><div class="state-row"><button data-state="idle">Idle</button><button data-state="listening">Listening</button><button data-state="thinking">Thinking</button><button data-state="speaking">Speaking</button><button data-state="happy" class="active">Happy</button></div><p class="small">Demo controls let you preview expressions. Automatic reaction to the AI and controller requires the ESP32 communication endpoint to be configured.</p></main><script>
-const stage=document.querySelector('#stage'),name=document.querySelector('#stateName'),hint=document.querySelector('#stateHint');const labels={idle:'Waiting quietly',listening:'I am listening',thinking:'Let me think',speaking:'Here is my answer',happy:'Ready to help'};function setState(s){if(!labels[s])return;stage.className='face-stage '+s;name.textContent=s.toUpperCase();hint.textContent=labels[s];document.querySelectorAll('[data-state]').forEach(b=>b.classList.toggle('active',b.dataset.state===s));}document.querySelectorAll('[data-state]').forEach(b=>b.addEventListener('click',()=>setState(b.dataset.state)));const params=new URLSearchParams(location.search);if(params.has('state'))setState(params.get('state'));window.addEventListener('storage',e=>{if(e.key==='nexora-face-state')setState(e.newValue)});if('BroadcastChannel'in window){const channel=new BroadcastChannel('nexora-life');channel.onmessage=e=>{if(e.data&&e.data.type==='face-state')setState(e.data.state)}}setInterval(()=>{if(stage.classList.contains('idle')||stage.classList.contains('happy')){const eyes=document.querySelectorAll('.eye');eyes.forEach(el=>{el.style.transform='scaleY(.12)';setTimeout(()=>el.style.transform='',160)})}},4200);
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#080a14">
+<title>NEXORA LIFE — Robot Face</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="face-mode">
+<main id="stage" class="face-stage idle" role="img" aria-label="NEXORA robot face">
+  <div class="face-wrap">
+    <div class="robot-face">
+      <div class="eye"></div><div class="eye"></div>
+    </div>
+    <div class="mouth"></div>
+  </div>
+  <div class="face-glow"></div>
+</main>
+<div class="face-status" id="faceStatus" aria-live="polite">NEXORA LIFE • READY</div>
+<script>
+(() => {
+  const stage = document.getElementById('stage');
+  const status = document.getElementById('faceStatus');
+  const labels = {
+    idle: 'NEXORA LIFE • READY',
+    listening: 'NEXORA LIFE • LISTENING',
+    thinking: 'NEXORA LIFE • THINKING',
+    speaking: 'NEXORA LIFE • SPEAKING',
+    happy: 'NEXORA LIFE • READY'
+  };
+  let current = 'idle';
+  let recognition = null;
+  let restartTimer = null;
+
+  function setFaceState(state) {
+    if (!Object.prototype.hasOwnProperty.call(labels, state)) return;
+    current = state;
+    stage.className = 'face-stage ' + state;
+    status.textContent = labels[state];
+  }
+  window.nexoraSetFaceState = setFaceState;
+
+  // Use this function when the robot's answer is spoken on this phone.
+  window.nexoraSpeak = function(text) {
+    if (!('speechSynthesis' in window) || !text) return false;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(text));
+    utterance.onstart = () => setFaceState('speaking');
+    utterance.onend = () => setFaceState('happy');
+    utterance.onerror = () => setFaceState('idle');
+    window.speechSynthesis.speak(utterance);
+    return true;
+  };
+
+  // Listen for state events from another page on the same browser/device.
+  window.addEventListener('storage', event => {
+    if (event.key === 'nexora-face-state' && event.newValue) setFaceState(event.newValue);
+  });
+  if ('BroadcastChannel' in window) {
+    const channel = new BroadcastChannel('nexora-life');
+    channel.onmessage = event => {
+      if (event.data && event.data.type === 'face-state') setFaceState(event.data.state);
+      if (event.data && event.data.type === 'speak') window.nexoraSpeak(event.data.text);
+    };
+  }
+
+  // If browser speech recognition is available, listening activity animates the face.
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    try {
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.onstart = () => setFaceState('listening');
+      recognition.onresult = () => setFaceState('listening');
+      recognition.onerror = () => setFaceState('idle');
+      recognition.onend = () => {
+        if (current !== 'speaking') setFaceState('idle');
+        clearTimeout(restartTimer);
+        restartTimer = setTimeout(() => {
+          try { recognition.start(); } catch (_) {}
+        }, 1200);
+      };
+      recognition.start();
+    } catch (_) {
+      setFaceState('idle');
+    }
+  }
+
+  // Gentle blink animation.
+  setInterval(() => {
+    if (current === 'idle' || current === 'happy') {
+      document.querySelectorAll('.eye').forEach(eye => {
+        eye.classList.add('blink');
+        setTimeout(() => eye.classList.remove('blink'), 170);
+      });
+    }
+  }, 4200);
+})();
+</script>
+</body>
+</html>
