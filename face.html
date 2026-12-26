@@ -1,88 +1,12 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#080a14">
-<title>NEXORA LIFE — Robot Face</title>
-<link rel="stylesheet" href="style.css">
-</head>
-<body class="face-mode">
-<main id="stage" class="face-stage idle" role="img" aria-label="NEXORA robot face">
-  <div class="face-wrap">
-    <div class="robot-face"><div class="eye"></div><div class="eye"></div></div>
-    <div class="mouth"></div>
-  </div>
-  <div class="face-glow"></div>
-</main>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#080a14"><title>NEXORA LIFE — Robot Face</title><link rel="stylesheet" href="style.css"></head>
+<body class="face-mode"><main id="stage" class="face-stage idle" role="img" aria-label="NEXORA robot face"><div class="face-wrap"><div class="robot-face"><div class="eye"></div><div class="eye"></div></div><div class="mouth"></div></div><div class="face-glow"></div></main>
 <div class="face-status" id="faceStatus" aria-live="polite">NEXORA LIFE • CONNECTING</div>
 <script>
-(() => {
-  const stage = document.getElementById('stage');
-  const status = document.getElementById('faceStatus');
-  const labels = {idle:'READY',listening:'LISTENING',thinking:'THINKING',speaking:'SPEAKING',happy:'READY'};
-  let current = 'idle';
-  let socket = null;
-  let retryTimer = null;
-
-  function setFaceState(state) {
-    if (!Object.prototype.hasOwnProperty.call(labels,state)) return;
-    current = state;
-    stage.className = 'face-stage ' + state;
-    status.textContent = 'NEXORA LIFE • ' + labels[state] + (socket && socket.readyState===WebSocket.OPEN ? ' • LINKED' : '');
-  }
-  window.nexoraSetFaceState = setFaceState;
-
-  // Optional local speech helper for future robot-answer playback.
-  window.nexoraSpeak = function(text) {
-    if (!('speechSynthesis' in window) || !text) return false;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(String(text));
-    utterance.onstart = () => setFaceState('speaking');
-    utterance.onend = () => setFaceState('happy');
-    utterance.onerror = () => setFaceState('idle');
-    window.speechSynthesis.speak(utterance);
-    return true;
-  };
-
-  function connectFaceSync() {
-    clearTimeout(retryTimer);
-    try {
-      socket = new WebSocket('wss://nexora-life-face-sync.mayankhindubro.workers.dev/room');
-      socket.onopen = () => {
-        status.textContent = 'NEXORA LIFE • FACE LINK CONNECTED';
-        setFaceState(current);
-      };
-      socket.onmessage = event => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === 'face-state') setFaceState(data.state);
-        } catch (_) {}
-      };
-      socket.onclose = () => {
-        status.textContent = 'NEXORA LIFE • RECONNECTING';
-        retryTimer = setTimeout(connectFaceSync,2000);
-      };
-      socket.onerror = () => {
-        try { socket.close(); } catch (_) {}
-      };
-    } catch (_) {
-      status.textContent = 'NEXORA LIFE • RECONNECTING';
-      retryTimer = setTimeout(connectFaceSync,3000);
-    }
-  }
-  connectFaceSync();
-
-  // Gentle blink while waiting or ready.
-  setInterval(() => {
-    if (current === 'idle' || current === 'happy') {
-      document.querySelectorAll('.eye').forEach(eye => {
-        eye.classList.add('blink');
-        setTimeout(() => eye.classList.remove('blink'),170);
-      });
-    }
-  },4200);
-})();
-</script>
-</body>
-</html>
+(()=>{const stage=document.getElementById('stage'),status=document.getElementById('faceStatus');const labels={idle:'READY',listening:'LISTENING',thinking:'THINKING',speaking:'SPEAKING',happy:'READY'};let current='idle',socket=null,retryTimer=null;
+function setFaceState(state){if(!Object.prototype.hasOwnProperty.call(labels,state))return;current=state;stage.className='face-stage '+state;status.textContent='NEXORA LIFE • '+labels[state]+(socket&&socket.readyState===WebSocket.OPEN?' • LINKED':'')}
+window.nexoraSetFaceState=setFaceState;
+window.nexoraSpeak=function(text){if(!('speechSynthesis'in window)||!text){setFaceState('speaking');setTimeout(()=>setFaceState('happy'),900);return false}window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(text));u.onstart=()=>setFaceState('speaking');u.onend=()=>setFaceState('happy');u.onerror=()=>setFaceState('idle');window.speechSynthesis.speak(u);return true};
+function connect(){clearTimeout(retryTimer);try{socket=new WebSocket('wss://nexora-life-face-sync.mayankhindubro.workers.dev/room');socket.onopen=()=>{status.textContent='NEXORA LIFE • FACE LINK CONNECTED';setFaceState(current)};socket.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.type==='face-state')setFaceState(d.state);else if(d.type==='speak')window.nexoraSpeak(d.text)}catch(_){}};socket.onclose=()=>{status.textContent='NEXORA LIFE • RECONNECTING';retryTimer=setTimeout(connect,2000)};socket.onerror=()=>{try{socket.close()}catch(_){}}}catch(_){status.textContent='NEXORA LIFE • RECONNECTING';retryTimer=setTimeout(connect,3000)}}connect();
+setInterval(()=>{if(current==='idle'||current==='happy')document.querySelectorAll('.eye').forEach(e=>{e.classList.add('blink');setTimeout(()=>e.classList.remove('blink'),170)})},4200)})();
+</script></body></html>
