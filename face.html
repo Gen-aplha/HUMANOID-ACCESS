@@ -10,38 +10,30 @@
 <body class="face-mode">
 <main id="stage" class="face-stage idle" role="img" aria-label="NEXORA robot face">
   <div class="face-wrap">
-    <div class="robot-face">
-      <div class="eye"></div><div class="eye"></div>
-    </div>
+    <div class="robot-face"><div class="eye"></div><div class="eye"></div></div>
     <div class="mouth"></div>
   </div>
   <div class="face-glow"></div>
 </main>
-<div class="face-status" id="faceStatus" aria-live="polite">NEXORA LIFE • READY</div>
+<div class="face-status" id="faceStatus" aria-live="polite">NEXORA LIFE • CONNECTING</div>
 <script>
 (() => {
   const stage = document.getElementById('stage');
   const status = document.getElementById('faceStatus');
-  const labels = {
-    idle: 'NEXORA LIFE • READY',
-    listening: 'NEXORA LIFE • LISTENING',
-    thinking: 'NEXORA LIFE • THINKING',
-    speaking: 'NEXORA LIFE • SPEAKING',
-    happy: 'NEXORA LIFE • READY'
-  };
+  const labels = {idle:'READY',listening:'LISTENING',thinking:'THINKING',speaking:'SPEAKING',happy:'READY'};
   let current = 'idle';
-  let recognition = null;
-  let restartTimer = null;
+  let socket = null;
+  let retryTimer = null;
 
   function setFaceState(state) {
-    if (!Object.prototype.hasOwnProperty.call(labels, state)) return;
+    if (!Object.prototype.hasOwnProperty.call(labels,state)) return;
     current = state;
     stage.className = 'face-stage ' + state;
-    status.textContent = labels[state];
+    status.textContent = 'NEXORA LIFE • ' + labels[state] + (socket && socket.readyState===WebSocket.OPEN ? ' • LINKED' : '');
   }
   window.nexoraSetFaceState = setFaceState;
 
-  // Use this function when the robot's answer is spoken on this phone.
+  // Optional local speech helper for future robot-answer playback.
   window.nexoraSpeak = function(text) {
     if (!('speechSynthesis' in window) || !text) return false;
     window.speechSynthesis.cancel();
@@ -53,50 +45,43 @@
     return true;
   };
 
-  // Listen for state events from another page on the same browser/device.
-  window.addEventListener('storage', event => {
-    if (event.key === 'nexora-face-state' && event.newValue) setFaceState(event.newValue);
-  });
-  if ('BroadcastChannel' in window) {
-    const channel = new BroadcastChannel('nexora-life');
-    channel.onmessage = event => {
-      if (event.data && event.data.type === 'face-state') setFaceState(event.data.state);
-      if (event.data && event.data.type === 'speak') window.nexoraSpeak(event.data.text);
-    };
-  }
-
-  // If browser speech recognition is available, listening activity animates the face.
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SpeechRecognition) {
+  function connectFaceSync() {
+    clearTimeout(retryTimer);
     try {
-      recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.onstart = () => setFaceState('listening');
-      recognition.onresult = () => setFaceState('listening');
-      recognition.onerror = () => setFaceState('idle');
-      recognition.onend = () => {
-        if (current !== 'speaking') setFaceState('idle');
-        clearTimeout(restartTimer);
-        restartTimer = setTimeout(() => {
-          try { recognition.start(); } catch (_) {}
-        }, 1200);
+      socket = new WebSocket('wss://nexora-life-face-sync.mayankhindubro.workers.dev/room');
+      socket.onopen = () => {
+        status.textContent = 'NEXORA LIFE • FACE LINK CONNECTED';
+        setFaceState(current);
       };
-      recognition.start();
+      socket.onmessage = event => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'face-state') setFaceState(data.state);
+        } catch (_) {}
+      };
+      socket.onclose = () => {
+        status.textContent = 'NEXORA LIFE • RECONNECTING';
+        retryTimer = setTimeout(connectFaceSync,2000);
+      };
+      socket.onerror = () => {
+        try { socket.close(); } catch (_) {}
+      };
     } catch (_) {
-      setFaceState('idle');
+      status.textContent = 'NEXORA LIFE • RECONNECTING';
+      retryTimer = setTimeout(connectFaceSync,3000);
     }
   }
+  connectFaceSync();
 
-  // Gentle blink animation.
+  // Gentle blink while waiting or ready.
   setInterval(() => {
     if (current === 'idle' || current === 'happy') {
       document.querySelectorAll('.eye').forEach(eye => {
         eye.classList.add('blink');
-        setTimeout(() => eye.classList.remove('blink'), 170);
+        setTimeout(() => eye.classList.remove('blink'),170);
       });
     }
-  }, 4200);
+  },4200);
 })();
 </script>
 </body>
